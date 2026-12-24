@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { ShieldCheck } from "lucide-react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { ShieldCheck, Upload } from "lucide-react";
 import { applyFormError } from "@/components/auth/form-errors";
 import { DashCard, PageHeader } from "@/components/dashboard/page-parts";
 import { useAuth, useToast } from "@/components/providers";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { SelectField, TextField } from "@/components/ui/field";
 import { Avatar } from "@/components/ui/media";
 import { updateProfile } from "@/lib/api/auth";
+import { apiRequest, getErrorMessage } from "@/lib/api/core";
 import { normalizeGender, roleLabel } from "@/lib/identity";
 import type { User } from "@/lib/types";
 import { normalizePhone, profileSchema, validate, type ProfileValues } from "@/lib/validation";
@@ -56,6 +57,48 @@ function ProfileForm({ user }: { user: User }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handlePhotoUpload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || readOnly || uploading) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select a valid image file (PNG, JPG, or WebP).");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Image must be smaller than 5 MB.");
+      return;
+    }
+
+    setUploading(true);
+    setFormError(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.onerror = () => reject(new Error("Could not read image file."));
+        reader.readAsDataURL(file);
+      });
+
+      const response = await apiRequest<{ url?: string }>("/api/uploads/imgbb", {
+        method: "POST",
+        body: { image: dataUrl, name: file.name.slice(0, 60) },
+        auth: "required",
+      });
+      const url = response.data?.url?.trim();
+      if (!url) throw new Error("Upload did not return an image URL.");
+      update("image", url);
+      toast.success("Photo uploaded to ImgBB. Click Save changes to keep it.");
+    } catch (uploadError) {
+      setFormError(getErrorMessage(uploadError));
+    } finally {
+      setUploading(false);
+    }
+  }
 
   const dirty =
     values.name.trim() !== initial.name ||
@@ -221,18 +264,41 @@ function ProfileForm({ user }: { user: User }) {
               <option value="FEMALE">Female</option>
               <option value="OTHER">Other</option>
             </SelectField>
-            <TextField
-              label="Photo URL"
-              value={values.image}
-              onChange={(event) => update("image", event.target.value)}
-              error={errors.image}
-              type="text"
-              inputMode="url"
-              placeholder="https://example.com/photo.jpg"
-              hint="Paste a public link to a square photo. Leave blank to use your initials."
-              containerClassName="sm:col-span-2"
-              disabled={saving || readOnly}
-            />
+            <div className="space-y-3 sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-[13px] font-medium text-ink-soft">Profile photo</label>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handlePhotoUpload}
+                  disabled={saving || uploading || readOnly}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  loading={uploading}
+                  disabled={saving || uploading || readOnly}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden />
+                  {uploading ? "Uploading…" : "Upload to ImgBB"}
+                </Button>
+              </div>
+              <TextField
+                label="Photo URL"
+                value={values.image}
+                onChange={(event) => update("image", event.target.value)}
+                error={errors.image}
+                type="text"
+                inputMode="url"
+                placeholder="https://i.ibb.co/..."
+                hint="Upload a photo with ImgBB above or paste a public URL. Leave blank to use your initials."
+                disabled={saving || uploading || readOnly}
+              />
+            </div>
             <TextField
               label="Account type"
               value={role}
