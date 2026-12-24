@@ -23,10 +23,17 @@ export const viewport: Viewport = {
   themeColor: "#1e4d3b",
 };
 
+const themeInitScript = `
+(function(){try{var t=localStorage.getItem("seatnest-theme");var d=t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(d){document.documentElement.classList.add("dark");document.documentElement.dataset.theme="dark";}}catch(e){}})();
+`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full">
-      <body className="flex min-h-full flex-col bg-paper text-ink antialiased">
+    <html lang="en" className="h-full" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="flex min-h-full flex-col bg-paper text-ink antialiased transition-colors duration-200">
         <Providers>{children}</Providers>
       </body>
     </html>

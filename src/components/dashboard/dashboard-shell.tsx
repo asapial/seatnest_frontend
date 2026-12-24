@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/providers";
 import { Logo } from "@/components/site/logo";
+import { ThemeToggle } from "@/components/site/theme-toggle";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/media";
 import { FullPageLoader } from "@/components/ui/states";
@@ -130,10 +131,11 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   function renderNav(onNavigate?: () => void) {
     return (
       <>
-        <div className="px-4 pt-5">
+        <div className="flex items-center justify-between px-4 pt-5">
           <Link href="/dashboard" onClick={onNavigate} className="inline-flex rounded-lg">
             <Logo tone="light" />
           </Link>
+          <ThemeToggle tone="light" />
         </div>
 
         <div className="mx-4 mt-6 rounded-2xl border border-paper/10 bg-paper/[0.06] p-3">
