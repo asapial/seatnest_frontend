@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
+import { loadStripe } from "@stripe/stripe-js";
 import {
   ArrowRight,
   BadgeCheck,
@@ -20,7 +22,7 @@ import { BackLink, DashCard, DetailItem, PageHeader } from "@/components/dashboa
 import { ResultPanel } from "@/components/dashboard/result-panel";
 import { BookingStatusBadge, PaymentStatusBadge } from "@/components/dashboard/booking-bits";
 import { useToast } from "@/components/providers";
-import { getBooking, getBookingPermissions, initiatePayment } from "@/lib/api/bookings";
+import { confirmPaymentIntent, getBooking, getBookingPermissions, initiatePayment } from "@/lib/api/bookings";
 import { useApiData } from "@/lib/hooks";
 import { ApiError, getErrorMessage } from "@/lib/api/core";
 import { bookingStatusDescription } from "@/lib/status";
@@ -41,6 +43,16 @@ export function PayBookingView({ bookingId }: { bookingId: string }) {
 
   const [initiating, setInitiating] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+  const [stripeSession, setStripeSession] = useState<{
+    clientSecret: string;
+    paymentIntentId: string;
+    publishableKey: string;
+  } | null>(null);
+
+  const stripePromise = useMemo(
+    () => (stripeSession ? loadStripe(stripeSession.publishableKey) : null),
+    [stripeSession],
+  );
 
   async function handlePay(id: string) {
     if (initiating) return;
@@ -48,6 +60,19 @@ export function PayBookingView({ bookingId }: { bookingId: string }) {
     setInitiating(true);
     try {
       const result = await initiatePayment(id);
+      if (result.mode === "stripe" && result.clientSecret && result.paymentIntentId) {
+        const key = result.publishableKey || process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "";
+        if (!key) {
+          throw new Error("Stripe publishable key is missing. Set NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY.");
+        }
+        setStripeSession({
+          clientSecret: result.clientSecret,
+          paymentIntentId: result.paymentIntentId,
+          publishableKey: key,
+        });
+        setInitiating(false);
+        return;
+      }
       if (result.url) {
         // Full navigation: hosted checkout pages and external gateways can't run inside the app router.
         window.location.assign(result.url);
@@ -175,25 +200,37 @@ export function PayBookingView({ bookingId }: { bookingId: string }) {
               </Alert>
             ) : null}
 
-            <Button
-              variant="accent"
-              size="lg"
-              className="mt-4 w-full"
-              loading={initiating}
-              disabled={initiating}
-              onClick={() => {
-                void handlePay(booking.id || bookingId);
-              }}
-            >
-              {initiating ? (
-                "Opening secure checkout…"
-              ) : (
-                <>
-                  Pay {formatBDT(booking.totalAmount)} securely
-                  <ArrowRight className="h-4 w-4" aria-hidden />
-                </>
-              )}
-            </Button>
+            {stripeSession && stripePromise ? (
+              <div className="mt-4">
+                <Elements stripe={stripePromise} options={{ clientSecret: stripeSession.clientSecret }}>
+                  <StripePaymentForm
+                    bookingId={booking.id || bookingId}
+                    paymentIntentId={stripeSession.paymentIntentId}
+                    amountLabel={formatBDT(booking.totalAmount)}
+                  />
+                </Elements>
+              </div>
+            ) : (
+              <Button
+                variant="accent"
+                size="lg"
+                className="mt-4 w-full"
+                loading={initiating}
+                disabled={initiating}
+                onClick={() => {
+                  void handlePay(booking.id || bookingId);
+                }}
+              >
+                {initiating ? (
+                  "Opening secure checkout…"
+                ) : (
+                  <>
+                    Pay {formatBDT(booking.totalAmount)} securely
+                    <ArrowRight className="h-4 w-4" aria-hidden />
+                  </>
+                )}
+              </Button>
+            )}
             <p className="mt-3 text-center text-xs leading-relaxed text-ink-muted">
               You&apos;ll be taken to our payment partner to finish paying. SeatNest never stores your card details.
             </p>
@@ -389,5 +426,66 @@ export function PayBookingSkeleton() {
         </div>
       </div>
     </div>
+  );
+}
+
+function StripePaymentForm({
+  bookingId,
+  paymentIntentId,
+  amountLabel,
+}: {
+  bookingId: string;
+  paymentIntentId: string;
+  amountLabel: string;
+}) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const router = useRouter();
+  const toast = useToast();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!stripe || !elements || submitting) return;
+    setError(null);
+    setSubmitting(true);
+
+    const { error: confirmError, paymentIntent } = await stripe.confirmPayment({
+      elements,
+      redirect: "if_required",
+    });
+
+    if (confirmError) {
+      setError(confirmError.message ?? "Payment could not be completed.");
+      setSubmitting(false);
+      return;
+    }
+
+    const intentId = paymentIntent?.id || paymentIntentId;
+    try {
+      await confirmPaymentIntent(bookingId, intentId);
+      toast.success("Payment confirmed.");
+      router.push(`/dashboard/student/payments/success?bookingId=${encodeURIComponent(bookingId)}`);
+    } catch (verifyError) {
+      setError(getErrorMessage(verifyError));
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4">
+      <div className="rounded-2xl border border-line bg-paper p-3">
+        <PaymentElement />
+      </div>
+      {error ? (
+        <Alert tone="danger" title="Card payment failed">
+          {error}
+        </Alert>
+      ) : null}
+      <Button type="submit" variant="accent" size="lg" className="w-full" loading={submitting} disabled={!stripe || submitting}>
+        {submitting ? "Confirming payment…" : `Confirm ${amountLabel}`}
+      </Button>
+    </form>
   );
 }

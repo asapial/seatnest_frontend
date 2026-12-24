@@ -298,16 +298,41 @@ function findRedirectUrl(data: unknown): string | null {
 }
 
 export interface PaymentInitiation {
+  mode: "stripe" | "sandbox";
   url: string | null;
+  clientSecret: string | null;
+  paymentIntentId: string | null;
+  publishableKey: string | null;
   raw: unknown;
 }
 
-/** Starts checkout; returns a gateway URL when the backend uses a hosted page. */
+/** Starts checkout; returns a Stripe PaymentIntent clientSecret or a hosted/sandbox URL. */
 export async function initiatePayment(bookingId: string): Promise<PaymentInitiation> {
   const response = await apiRequest<unknown>("/api/payments/initiate", {
     method: "POST",
     body: { bookingId },
     auth: "required",
   });
-  return { url: findRedirectUrl(response.data), raw: response.data };
+  const root = asRecord(response.data);
+  const clientSecret = str(root.clientSecret) ?? null;
+  const paymentIntentId = str(root.paymentIntentId) ?? null;
+  const publishableKey = str(root.publishableKey) ?? null;
+  const mode = root.mode === "stripe" && clientSecret ? "stripe" : "sandbox";
+  return {
+    mode,
+    url: findRedirectUrl(response.data),
+    clientSecret,
+    paymentIntentId,
+    publishableKey,
+    raw: response.data,
+  };
+}
+
+/** Confirms a succeeded Stripe PaymentIntent with the backend (no webhook required). */
+export async function confirmPaymentIntent(bookingId: string, paymentIntentId: string): Promise<void> {
+  await apiRequest<unknown>("/api/payments/confirm", {
+    method: "POST",
+    body: { bookingId, paymentIntentId },
+    auth: "required",
+  });
 }
