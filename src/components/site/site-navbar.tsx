@@ -8,12 +8,14 @@ import { useAuth } from "@/components/providers";
 import { buttonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Logo } from "./logo";
+import { ThemeToggle } from "./theme-toggle";
 
 const LINKS = [
   { href: "/rooms", label: "Rooms" },
-  { href: "/#how-it-works", label: "How it works" },
-  { href: "/#why-seatnest", label: "Why SeatNest" },
-  { href: "/#for-managers", label: "For managers" },
+  { href: "/how-it-works", label: "How it works" },
+  { href: "/why-seatnest", label: "Why SeatNest" },
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
 ];
 
 export function SiteNavbar() {
@@ -56,6 +58,7 @@ export function SiteNavbar() {
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
+          <ThemeToggle />
           {status === "loading" ? (
             <div aria-hidden className="skeleton h-9 w-24 rounded-full" />
           ) : user ? (
@@ -75,16 +78,19 @@ export function SiteNavbar() {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setOpen((value) => !value)}
-          aria-label={open ? "Close menu" : "Open menu"}
-          aria-expanded={open}
-          aria-controls="mobile-nav"
-          className="grid h-10 w-10 place-items-center rounded-full border border-line-strong bg-card text-ink transition-colors hover:border-pine md:hidden"
-        >
-          {open ? <X className="h-5 w-5" aria-hidden /> : <Menu className="h-5 w-5" aria-hidden />}
-        </button>
+        <div className="flex items-center gap-2 md:hidden">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => setOpen((value) => !value)}
+            aria-label={open ? "Close menu" : "Open menu"}
+            aria-expanded={open}
+            aria-controls="mobile-nav"
+            className="grid h-10 w-10 place-items-center rounded-full border border-line-strong bg-card text-ink transition-colors hover:border-pine"
+          >
+            {open ? <X className="h-5 w-5" aria-hidden /> : <Menu className="h-5 w-5" aria-hidden />}
+          </button>
+        </div>
 
         {open ? (
           <div

@@ -9,25 +9,27 @@ const COLUMNS: Array<{ title: string; links: Array<{ href: string; label: string
     title: "Explore",
     links: [
       { href: "/rooms", label: "Browse rooms" },
-      { href: "/#how-it-works", label: "How it works" },
-      { href: "/#why-seatnest", label: "Why SeatNest" },
-      { href: "/#faq", label: "FAQ" },
+      { href: "/how-it-works", label: "How it works" },
+      { href: "/why-seatnest", label: "Why SeatNest" },
+      { href: "/about", label: "About" },
     ],
   },
   {
-    title: "Students",
+    title: "Account",
     links: [
       { href: "/login", label: "Sign in" },
       { href: "/register", label: "Create account" },
       { href: "/dashboard/student", label: "Student dashboard" },
+      { href: "/dashboard/manager", label: "Manager dashboard" },
     ],
   },
   {
-    title: "Managers",
+    title: "Support & Legal",
     links: [
-      { href: "/#for-managers", label: "List a hostel" },
-      { href: "/login", label: "Manager sign in" },
-      { href: "/dashboard/manager", label: "Manager dashboard" },
+      { href: "/contact", label: "Contact" },
+      { href: "/terms", label: "Terms of service" },
+      { href: "/privacy", label: "Privacy policy" },
+      { href: "/#faq", label: "FAQ" },
     ],
   },
 ];
